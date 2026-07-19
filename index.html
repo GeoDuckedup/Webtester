@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#080b12">
+  <title>Local HTML Game Tester</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      min-height: 100dvh;
+      overflow: hidden;
+      background: #080b12;
+      color: #f5f7fb;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button, input { font: inherit; }
+
+    #launcher {
+      position: fixed;
+      inset: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding:
+        calc(env(safe-area-inset-top) + 24px)
+        calc(env(safe-area-inset-right) + 20px)
+        calc(env(safe-area-inset-bottom) + 24px)
+        calc(env(safe-area-inset-left) + 20px);
+      overflow: auto;
+    }
+    .panel {
+      width: min(100%, 520px);
+      padding: 24px;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 18px;
+      background: rgba(255,255,255,.055);
+      box-shadow: 0 22px 70px rgba(0,0,0,.38);
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(25px, 7vw, 38px);
+      line-height: 1;
+      letter-spacing: -.035em;
+    }
+    p {
+      margin: 0 0 18px;
+      color: rgba(245,247,251,.75);
+      font-size: 15px;
+      line-height: 1.48;
+    }
+    .picker {
+      display: block;
+      width: 100%;
+      min-height: 58px;
+      padding: 17px 18px;
+      border: 1px dashed rgba(255,255,255,.3);
+      border-radius: 13px;
+      background: rgba(255,255,255,.04);
+      color: #f5f7fb;
+      cursor: pointer;
+      text-align: center;
+      font-weight: 750;
+    }
+    .picker:active { background: rgba(255,255,255,.09); }
+    .picker input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    #status {
+      min-height: 44px;
+      margin: 13px 0 0;
+      color: rgba(245,247,251,.68);
+      font-size: 13px;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    button {
+      width: 100%;
+      min-height: 54px;
+      border: 0;
+      border-radius: 13px;
+      padding: 14px 18px;
+      font-weight: 850;
+      letter-spacing: .015em;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .38; cursor: default; }
+    #runHere {
+      background: #f5f7fb;
+      color: #090c12;
+    }
+    #newTab {
+      border: 1px solid rgba(255,255,255,.22);
+      background: transparent;
+      color: #f5f7fb;
+    }
+    .note {
+      margin-top: 17px;
+      font-size: 12px;
+      color: rgba(245,247,251,.52);
+    }
+
+    #runner {
+      position: fixed;
+      inset: 0;
+      display: none;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #000;
+    }
+    #gameFrame {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #000;
+    }
+    body.running #launcher { display: none; }
+    body.running #runner { display: block; }
+
+    @media (min-width: 560px) {
+      .actions { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main id="launcher">
+    <section class="panel" aria-labelledby="title">
+      <h1 id="title">Local HTML Game Tester</h1>
+      <p>
+        Choose a trusted single-file HTML build from this device. Run it here for
+        immediate testing, or open it in a separate browser tab.
+      </p>
+
+      <label class="picker">
+        CHOOSE HTML FILE
+        <input id="fileInput" type="file" accept=".html,.htm,text/html">
+      </label>
+
+      <div id="status" role="status" aria-live="polite">No file selected.</div>
+
+      <div class="actions">
+        <button id="runHere" type="button" disabled>RUN FULL SCREEN</button>
+        <button id="newTab" type="button" disabled>OPEN IN NEW TAB</button>
+      </div>
+
+      <div class="note">
+        Use your browser’s Back button to leave a game opened in this page. The
+        selected game is not uploaded anywhere; it is read locally by your browser.
+      </div>
+    </section>
+  </main>
+
+  <section id="runner" aria-label="Game test area">
+    <iframe
+      id="gameFrame"
+      title="Selected local HTML game"
+      allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write"
+    ></iframe>
+  </section>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const input = document.getElementById('fileInput');
+      const status = document.getElementById('status');
+      const runHere = document.getElementById('runHere');
+      const newTab = document.getElementById('newTab');
+      const frame = document.getElementById('gameFrame');
+
+      let selectedHtml = '';
+      let selectedName = '';
+      const liveBlobUrls = [];
+
+      function setReady(ready) {
+        runHere.disabled = !ready;
+        newTab.disabled = !ready;
+      }
+
+      function leaveRunner() {
+        document.body.classList.remove('running');
+        frame.removeAttribute('src');
+        frame.srcdoc = '';
+      }
+
+      async function loadSelectedFile(file) {
+        selectedHtml = '';
+        selectedName = '';
+        setReady(false);
+
+        if (!file) {
+          status.textContent = 'No file selected.';
+          return;
+        }
+
+        const looksLikeHtml = /\.html?$/i.test(file.name) || /html/i.test(file.type || '');
+        if (!looksLikeHtml) {
+          status.textContent = 'That file does not appear to be an HTML file.';
+          input.value = '';
+          return;
+        }
+
+        status.textContent = `Reading ${file.name}…`;
+
+        try {
+          const text = await file.text();
+          if (!/<html\b|<!doctype\s+html/i.test(text)) {
+            throw new Error('The selected file does not contain an HTML document.');
+          }
+          selectedHtml = text;
+          selectedName = file.name;
+          status.textContent = `${file.name} ready · ${(file.size / 1024).toFixed(1)} KB`;
+          setReady(true);
+        } catch (error) {
+          status.textContent = `Could not read file: ${error && error.message ? error.message : error}`;
+          input.value = '';
+        }
+      }
+
+      input.addEventListener('change', () => {
+        loadSelectedFile(input.files && input.files[0]);
+      });
+
+      runHere.addEventListener('click', () => {
+        if (!selectedHtml) return;
+
+        // Push a history entry so the browser Back button exits the running game.
+        history.pushState({ localHtmlRunner: true }, '', '#running');
+        document.body.classList.add('running');
+
+        // srcdoc keeps the selected build on the GitHub Pages origin, which is
+        // friendlier to fetch, localStorage, touch input, and Firebase than file://.
+        frame.srcdoc = selectedHtml;
+        frame.focus();
+      });
+
+      newTab.addEventListener('click', () => {
+        if (!selectedHtml) return;
+
+        const blob = new Blob([selectedHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        liveBlobUrls.push(url);
+
+        const opened = window.open(url, '_blank');
+        if (!opened) {
+          status.textContent = 'The browser blocked the new tab. Use RUN FULL SCREEN instead.';
+        }
+      });
+
+      window.addEventListener('popstate', () => {
+        if (document.body.classList.contains('running')) leaveRunner();
+      });
+
+      // Recover cleanly if the host page is refreshed while #running is present.
+      if (location.hash === '#running') {
+        history.replaceState(null, '', location.pathname + location.search);
+      }
+
+      window.addEventListener('beforeunload', () => {
+        for (const url of liveBlobUrls) URL.revokeObjectURL(url);
+      });
+    })();
+  </script>
+</body>
+</html>
